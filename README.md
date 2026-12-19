@@ -38,10 +38,12 @@ TruthLens AI explores two ways to flag misinformation on social media: a fine-tu
 | BERT text classifier training and evaluation | Done |
 | Gradio chatbot demo (text only) | Done |
 | EfficientNet-B0 image classifier training and evaluation | Done |
+| FastAPI service for the text model, with tests and CI | Done |
 | Multimodal fusion of text and image predictions | Planned |
 | Image upload in the chatbot | Planned |
 | Real-world social media validation | Planned |
 | Adversarial robustness testing | Planned |
+
 
 ---
 
@@ -49,6 +51,8 @@ TruthLens AI explores two ways to flag misinformation on social media: a fine-tu
 
 ```
 TruthLens-AI/
+├── .github/workflows/
+│   └── api.yml                       # CI: API tests and Docker build
 ├── docs/
 │   ├── Final_Project_Report.pdf      # Full course report
 │   ├── SETUP.md                      # Installation guide
@@ -62,10 +66,19 @@ TruthLens-AI/
 │   │   └── 05_TruthLens_Chatbot.ipynb
 │   └── image_classification/
 │       └── image_classification.ipynb
+├── src/
+│   ├── api.py                        # FastAPI service (/health, /predict)
+│   └── text_classifier.py            # BERT inference wrapper
+├── tests/
+│   └── test_api.py                   # API tests with a stub model
 ├── models/
 │   └── text_models/                  # Classical baseline models
 ├── results/                          # Plots, metrics, confusion matrices
-├── requirements.txt
+├── Dockerfile                        # API container (weights mounted at run time)
+├── requirements.txt                  # Notebooks and Gradio demo
+├── requirements-api.txt              # API runtime
+├── requirements-dev.txt              # Test dependencies
+├── pytest.ini
 ├── LICENSE
 └── README.md
 ```
@@ -170,6 +183,51 @@ HIGH RISK - Likely fake news
 Red flags: sensational wording (breaking), exaggerated claims (miracle, 100%), emotional punctuation (!!!)
 Recommendation: Strong indicators of misinformation. Fact-check before sharing.
 ```
+
+---
+
+## Run the API
+
+A FastAPI service wraps the fine-tuned BERT headline classifier (text only).
+
+**1. Get the weights.** The 438 MB checkpoint is not in this repository. Download `bert_best_model.pt` from the Google Drive link in the Model Downloads section and note where you saved it.
+
+**2. Build and run with Docker:**
+
+```
+docker build -t truthlens-api .
+docker run --rm -p 8000:8000 \
+  -v "/path/to/bert_best_model.pt:/models/bert_best_model.pt:ro" \
+  truthlens-api
+```
+
+**3. Call it:**
+
+```
+curl -s http://localhost:8000/health
+
+curl -s -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Senate committee schedules hearing on healthcare reform for next month"}'
+```
+
+Example response:
+
+```
+{"label": "real", "confidence": 0.9599, "probabilities": {"fake": 0.0401, "real": 0.9599}}
+```
+
+- `label` is `fake`, `real` or `uncertain` (confidence below 65%).
+- Input must be 5 to 500 characters. Longer text is truncated to 128 tokens by the model.
+- If the weights are missing, the service still starts: `/health` reports `model_not_loaded` and `/predict` returns 503.
+- Set `MODEL_PATH` to load weights from another location.
+- Interactive docs are served at `http://localhost:8000/docs`.
+
+Without Docker: `pip install -r requirements-api.txt`, then `uvicorn src.api:app --port 8000`.
+
+**Tests:** `pip install -r requirements-dev.txt fastapi pydantic`, then `pytest`. The tests use a stub classifier, so they need neither PyTorch nor the weights. GitHub Actions runs them and builds the Docker image on each push.
+
+**Limits:** this is a text-only classifier trained on Reddit post titles from Fakeddit. It scores language style, not factual accuracy. Satire headlines (for example, Onion-style text) are often scored as real because they read like news. It should not be used to decide whether a claim is true.
 
 ---
 
