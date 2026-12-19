@@ -15,14 +15,16 @@ TruthLens AI explores two ways to flag misinformation on social media: a fine-tu
 
 | Component | Model | Accuracy | Key Metric | Status |
 | --- | --- | --- | --- | --- |
-| Text classification | BERT-base | **84.5%** | Recall 83.3% | Demo (Gradio chatbot) |
+| Text classification | BERT-base | **84.5%** | Macro F1 84.2% | Demo (Gradio chatbot) |
 | Image classification | EfficientNet-B0 | **97.66%** | ROC AUC 0.9971 | Evaluated (research) |
-| Text baseline | Linear SVM | 75.7% | Recall 63.3% | Comparison |
+| Text baseline | Linear SVM | 75.7% | Macro F1 75.1% | Comparison |
 
 **Key findings**
 
 - BERT improves accuracy over the best classical baseline (Linear SVM) by 8.8 points (75.7% to 84.5%).
-- Recall on fake headlines rises from 63.3% to 83.3%. The miss rate drops from 36.7% to 16.7%, a relative reduction of about 54%.
+- BERT improves both classes. Recall on fake headlines rises from 80.0% to 85.4% (the miss rate falls from 20.0% to 14.6%), and recall on real headlines rises from 70.0% to 83.3%.
+- Label convention: in Fakeddit, `2_way_label` 0 is fake and 1 is true. BERT test-set results by class: fake precision 86.9%, recall 85.4%; real precision 81.4%, recall 83.3%.
+- The SVM and BERT matrices come from test sets of 9,090 and 9,069 posts, so the comparison uses closely matched, not identical, rows.
 - EfficientNet-B0 reaches 97.66% accuracy and 0.9971 ROC AUC on the CIFAKE test set (see Limitations for dataset caveats).
 - Headlines are short (average 8.1 words), which limits what classical bag-of-words models can learn.
 
@@ -101,26 +103,32 @@ Running the notebook launches a Gradio interface in your browser. See `docs/SETU
 ### Text classification (BERT)
 
 - **Dataset:** Fakeddit, 45,414 Reddit post titles (train 27,248, validation 9,083, test 9,083)
-- **Classes:** Real (56.8%), Fake (43.2%)
+- **Classes:** Fake (56.8%), Real (43.2%). In Fakeddit, `2_way_label` 0 is fake and 1 is true.
 - **Model:** `bert-base-uncased` (110M parameters), max sequence length 128
-- **Training:** AdamW, learning rate 2e-5, 2 epochs, about 35 minutes on a Tesla T4 (Google Colab)
+- **Training:** AdamW, learning rate 2e-5, 2 epochs on a Tesla T4 (Google Colab)
 - **Framework:** PyTorch and Hugging Face Transformers
 
 | Metric | BERT | Linear SVM baseline |
 | --- | --- | --- |
 | Accuracy | 84.5% | 75.7% |
-| Precision | 81.4% | n/a |
-| Recall | 83.3% | 63.3% |
-| F1-score | 82.4% | n/a |
+| Fake precision | 86.9% | 77.8% |
+| Fake recall | 85.4% | 80.0% |
+| Fake F1 | 86.1% | 78.9% |
+| Real precision | 81.4% | 72.8% |
+| Real recall | 83.3% | 70.0% |
+| Real F1 | 82.4% | 71.4% |
+| Macro F1 | 84.2% | 75.1% |
 
-Confusion matrix (test set):
+Confusion matrix (BERT, test set, N = 9,069):
 
 ```
                 Predicted
-              Real    Fake
-Actual Real   4,375    750
-       Fake     658   3,286
+              Fake    Real
+Actual Fake   4,375    750
+       Real     658   3,286
 ```
+
+Notes: the matrices come from test sets of 9,069 (BERT) and 9,090 (SVM) posts, so the model comparison uses closely matched, not identical, rows. The test split holds 9,083 posts, and the 14-post difference in the BERT matrix is not yet explained.
 
 ### Image classification (EfficientNet-B0)
 
